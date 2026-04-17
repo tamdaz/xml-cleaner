@@ -1,11 +1,11 @@
 <?php
 
-/*
-Plugin Name: XML Annonces Cleaner
-Description: Plugin pour nettoyer et insérer des annonces depuis un fichier XML.
-Version: 1.0
-Author: Tayeb K., Zohir T.
-*/
+/**
+ * Plugin Name: XML Annonces Cleaner
+ * Description: Plugin pour nettoyer et insérer des annonces depuis un fichier XML.
+ * Version: 1.0
+ * Author: Tayeb K., Zohir T.
+ */
 
 if (!defined('ABSPATH')) {
     exit;
@@ -32,6 +32,10 @@ require_once XML_CLEANER_PLUGIN_DIR . 'includes/xml-cleaner-post-processor.php';
 require_once XML_CLEANER_PLUGIN_DIR . 'includes/xml-cleaner-import-job-service.php';
 require_once XML_CLEANER_PLUGIN_DIR . 'includes/xml-cleaner-import-service.php';
 require_once XML_CLEANER_PLUGIN_DIR . 'includes/xml-annonces-cleaner.php';
+
+/**
+ * Build and wire all plugin services in one place.
+ */
 
 $xml_cleaner_config = new XML_Cleaner_Config();
 

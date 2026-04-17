@@ -5,12 +5,16 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Centralized plugin configuration helpers.
+ * Central place for plugin-level configuration decisions.
+ * This class exposes small helpers used by the controller and services.
+ * It keeps defaults and filterable values consistent across the plugin.
  */
 class XML_Cleaner_Config
 {
     /**
-     * Resolve target post type for imports.
+     * Resolve the post type where imported records will be stored.
+     * It first selects a safe default, then allows overrides via a filter.
+     * Invalid values are rejected to avoid broken imports.
      *
      * @return string
      */
@@ -27,7 +31,9 @@ class XML_Cleaner_Config
     }
 
     /**
-     * Return localized JS settings for the admin screen.
+     * Build the JS configuration injected into the admin import screen.
+     * It includes the AJAX endpoint, UI batch size, and translated messages.
+     * The frontend uses this payload to drive asynchronous import UX.
      *
      * @return array
      */
@@ -47,7 +53,9 @@ class XML_Cleaner_Config
     }
 
     /**
-     * Return asset version based on mtime.
+     * Return a cache-busting version for static assets.
+     * When the file exists, its mtime is used so updates are loaded instantly.
+     * A fixed fallback version is returned for missing files.
      *
      * @param string $file_path Absolute path.
      * @return string

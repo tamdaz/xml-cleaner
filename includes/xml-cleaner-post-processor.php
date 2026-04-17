@@ -5,7 +5,9 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Handles one-record import decisions (insert, skip, or update to private).
+ * Applies record-level import rules.
+ * For each mapped record, it decides whether to insert, skip, or update an existing post.
+ * It also returns standardized counters and a structured log entry.
  */
 class XML_Cleaner_Post_Processor
 {
@@ -32,13 +34,15 @@ class XML_Cleaner_Post_Processor
         $this->record_mapper = $record_mapper instanceof XML_Cleaner_XML_Record_Mapper
             ? $record_mapper
             : new XML_Cleaner_XML_Record_Mapper();
+
         $this->config = $config instanceof XML_Cleaner_Config
             ? $config
             : new XML_Cleaner_Config();
     }
 
     /**
-     * Process one record and return counters plus one log payload.
+     * Process one normalized record into WordPress.
+     * The method resolves duplicates, writes post/meta when needed, and reports one step result.
      *
      * @param array  $record Serialized record payload.
      * @param string $post_type Target post type.
@@ -51,6 +55,7 @@ class XML_Cleaner_Post_Processor
             : $this->config->get_target_post_type();
 
         $parsed = $this->record_mapper->parse_record($record);
+        
         if (is_wp_error($parsed)) {
             return $this->failed_result($parsed->get_error_message());
         }
@@ -101,7 +106,8 @@ class XML_Cleaner_Post_Processor
     }
 
     /**
-     * Handle duplicate import cases (skip or outdated/private update).
+     * Handle duplicate records already present in WordPress.
+     * Old entries can be switched to `private`, while recent duplicates are simply skipped.
      *
      * @param int    $existing_post_id Existing post ID.
      * @param string $entry_label Human-readable record label.
@@ -147,7 +153,8 @@ class XML_Cleaner_Post_Processor
     }
 
     /**
-     * Build a standardized failed processing result.
+     * Build a standardized failure payload for one record.
+     * Keeping this shape consistent simplifies counters and frontend log rendering.
      *
      * @param string $message Failure log message.
      * @return array

@@ -5,12 +5,15 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Utility methods for reading and flattening XML nodes.
+ * Low-level helper for reading XML node values.
+ * It centralizes alias lookup, sanitization, and recursive meta flattening logic.
+ * Mapper and processor services rely on it for consistent field extraction.
  */
 class XML_Cleaner_XML_Value_Helper
 {
     /**
-     * Build sanitized post meta payload from an announcement node.
+     * Build a sanitized `meta_input` payload from one listing node.
+     * Common fields are mapped explicitly, then all other XML data is flattened recursively.
      *
      * @param DOMElement $annonce XML listing node.
      * @param string     $guid External GUID.
@@ -36,7 +39,8 @@ class XML_Cleaner_XML_Value_Helper
     }
 
     /**
-     * Extract source publication dates from known aliases.
+     * Resolve publication date aliases and convert to WP post date fields.
+     * Invalid or missing source dates are normalized to empty values.
      *
      * @param DOMElement $annonce XML listing node.
      * @return array
@@ -73,7 +77,8 @@ class XML_Cleaner_XML_Value_Helper
     }
 
     /**
-     * Return first non-empty child value among aliases.
+     * Return the first non-empty child value among candidate aliases.
+     * This is used to tolerate schema variations across XML providers.
      *
      * @param DOMElement $node XML parent node.
      * @param array      $keys Child aliases.
@@ -92,7 +97,8 @@ class XML_Cleaner_XML_Value_Helper
     }
 
     /**
-     * Return one direct child value by local-name (case-insensitive).
+     * Read one direct child value by local-name, case-insensitively.
+     * Only immediate children are considered to avoid accidental deep matches.
      *
      * @param DOMElement $node XML parent node.
      * @param string     $name Child local-name.
@@ -109,7 +115,8 @@ class XML_Cleaner_XML_Value_Helper
     }
 
     /**
-     * Check if node has at least one non-empty child from aliases.
+     * Check whether a node exposes at least one non-empty alias field.
+     * This powers heuristic node detection when known record tags are absent.
      *
      * @param DOMElement $node XML parent node.
      * @param array      $names Child aliases.
@@ -122,11 +129,13 @@ class XML_Cleaner_XML_Value_Helper
                 return true;
             }
         }
+        
         return false;
     }
 
     /**
-     * Flatten node attributes and nested children into meta key/value pairs.
+     * Recursively flatten attributes and descendants into meta key/value pairs.
+     * Nested levels are encoded into key prefixes to preserve field hierarchy.
      *
      * @param DOMElement $node XML node.
      * @param string     $prefix Meta key prefix.
@@ -173,7 +182,8 @@ class XML_Cleaner_XML_Value_Helper
     }
 
     /**
-     * Normalize arbitrary key names into valid meta key fragments.
+     * Normalize raw XML names into valid WordPress meta key fragments.
+     * Non-alphanumeric separators are collapsed to underscores.
      *
      * @param string $key Raw key fragment.
      * @return string

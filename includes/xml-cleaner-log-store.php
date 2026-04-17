@@ -5,7 +5,9 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Persists import processing logs using WordPress options API.
+ * Persistent storage for import execution logs.
+ * Logs are saved in options for UI display and mirrored to TXT archives.
+ * This gives both quick admin visibility and durable traceability.
  */
 class XML_Cleaner_Log_Store
 {
@@ -20,7 +22,8 @@ class XML_Cleaner_Log_Store
     private const MAX_ENTRIES = 1000;
 
     /**
-     * Append one batch of log rows to the persistent history.
+     * Append one batch of normalized log entries to persistent storage.
+     * Entries are sanitized, bounded by retention limits, and mirrored to text archives.
      *
      * @param string $job_id Import job identifier.
      * @param array  $logs Batch logs from processing.
@@ -60,6 +63,7 @@ class XML_Cleaner_Log_Store
                 'message' => $message,
                 'created_at' => current_time('mysql'),
             ];
+
             $stored[] = $normalized_entry;
             $sanitized_entries[] = $normalized_entry;
         }
@@ -73,7 +77,8 @@ class XML_Cleaner_Log_Store
     }
 
     /**
-     * Return the most recent persisted log entries.
+     * Return the latest log entries for admin rendering.
+     * A bounded limit is enforced to avoid loading excessive payloads in the UI.
      *
      * @param int $limit Maximum number of entries.
      * @return array
@@ -81,6 +86,7 @@ class XML_Cleaner_Log_Store
     public function get_recent_logs(int $limit = 200): array
     {
         $logs = get_option(self::OPTION_NAME, []);
+
         if (!is_array($logs) || !$logs) {
             return [];
         }
@@ -90,7 +96,8 @@ class XML_Cleaner_Log_Store
     }
 
     /**
-     * Archive log entries into TXT files in a private (non-public) directory.
+     * Archive sanitized log entries into daily and rolling TXT files.
+     * The archive directory is resolved with a secure outside-webroot preference.
      *
      * @param array $entries Sanitized log entries.
      */
@@ -101,6 +108,7 @@ class XML_Cleaner_Log_Store
         }
 
         $log_dir = $this->resolve_log_archive_dir();
+
         if ($log_dir === '') {
             return;
         }
@@ -108,6 +116,7 @@ class XML_Cleaner_Log_Store
         if (!wp_mkdir_p($log_dir)) {
             return;
         }
+
         $this->create_directory_protection_files($log_dir);
 
         $buffer = '';
@@ -130,7 +139,8 @@ class XML_Cleaner_Log_Store
     }
 
     /**
-     * Format one log row for plain-text archive output.
+     * Convert one structured log entry into one plain-text line.
+     * This keeps TXT archives human-readable and consistent across log sources.
      *
      * @param array $entry One sanitized log entry.
      * @return string
@@ -146,7 +156,8 @@ class XML_Cleaner_Log_Store
     }
 
     /**
-     * Resolve archive directory (prefer outside web root; fallback protected path).
+     * Resolve the archive directory with security-first fallbacks.
+     * It prefers a location outside ABSPATH, then falls back to a protected content path.
      *
      * You can override it with the XML_CLEANER_LOG_DIR constant.
      *
@@ -176,7 +187,8 @@ class XML_Cleaner_Log_Store
     }
 
     /**
-     * Create basic web-access protection files for in-webroot fallback directories.
+     * Create protection files when archive storage is inside web-accessible paths.
+     * This reduces accidental direct access to archived log files.
      *
      * @param string $directory Absolute archive directory.
      */
@@ -188,23 +200,27 @@ class XML_Cleaner_Log_Store
         }
 
         $index_php = $directory . DIRECTORY_SEPARATOR . 'index.php';
+        
         if (!file_exists($index_php)) {
             file_put_contents($index_php, "<?php\nexit;\n");
         }
 
         $htaccess = $directory . DIRECTORY_SEPARATOR . '.htaccess';
+
         if (!file_exists($htaccess)) {
             file_put_contents($htaccess, "Deny from all\n");
         }
 
         $web_config = $directory . DIRECTORY_SEPARATOR . 'web.config';
+
         if (!file_exists($web_config)) {
             file_put_contents($web_config, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<configuration>\n  <system.webServer>\n    <authorization>\n      <deny users=\"*\" />\n    </authorization>\n  </system.webServer>\n</configuration>\n");
         }
     }
 
     /**
-     * Check whether a directory is writable or can be created in a writable parent.
+     * Check whether a directory can be used for archive writes.
+     * Either the directory is writable already, or its parent can create it.
      *
      * @param string $directory Absolute path.
      * @return bool
@@ -220,7 +236,8 @@ class XML_Cleaner_Log_Store
     }
 
     /**
-     * Check whether a path is inside ABSPATH (web root).
+     * Check whether a candidate path resides inside ABSPATH.
+     * Used to avoid preferring insecure archive locations by default.
      *
      * @param string $path Absolute target path.
      * @param string $abspath ABSPATH value.

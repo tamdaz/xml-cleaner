@@ -5,7 +5,9 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Facade service for sync + async XML imports.
+ * Orchestrator for XML import workflows.
+ * This service coordinates upload parsing, mapping, processing, and logging.
+ * It exposes both synchronous and asynchronous execution paths.
  */
 class XML_Cleaner_Import_Service
 {
@@ -51,15 +53,19 @@ class XML_Cleaner_Import_Service
         $job_service = null
     ) {
         $this->config = $config instanceof XML_Cleaner_Config ? $config : new XML_Cleaner_Config();
+
         $this->record_mapper = $record_mapper instanceof XML_Cleaner_XML_Record_Mapper
             ? $record_mapper
             : new XML_Cleaner_XML_Record_Mapper();
+            
         $this->post_processor = $post_processor instanceof XML_Cleaner_Post_Processor
             ? $post_processor
             : new XML_Cleaner_Post_Processor($this->record_mapper, $this->config);
+
         $this->log_store = $log_store instanceof XML_Cleaner_Log_Store
             ? $log_store
             : new XML_Cleaner_Log_Store();
+
         $this->job_service = $job_service instanceof XML_Cleaner_Import_Job_Service
             ? $job_service
             : new XML_Cleaner_Import_Job_Service(
@@ -71,18 +77,21 @@ class XML_Cleaner_Import_Service
     }
 
     /**
-     * Synchronously process uploaded XML data.
+     * Process the uploaded XML in one synchronous request.
+     * Records are mapped then processed one by one, with aggregate counters returned.
      *
      * @return array|WP_Error
      */
     public function process_upload()
     {
         $dom = $this->load_uploaded_dom();
+
         if (is_wp_error($dom)) {
             return $dom;
         }
 
         $records = $this->record_mapper->prepare_import_records($dom);
+
         if (!$records) {
             return new WP_Error('xml_empty', 'Aucune annonce trouvée dans le fichier XML.');
         }
@@ -96,6 +105,7 @@ class XML_Cleaner_Import_Service
             $result['imported'] += $step['imported'];
             $result['skipped'] += $step['skipped'];
             $result['failed'] += $step['failed'];
+            
             if (isset($step['log']) && is_array($step['log'])) {
                 $sync_logs[] = $step['log'];
             }
@@ -109,7 +119,8 @@ class XML_Cleaner_Import_Service
     }
 
     /**
-     * Start asynchronous import job from uploaded XML file.
+     * Initialize an asynchronous import job from the uploaded XML.
+     * The payload is validated and transformed before being handed to the job service.
      *
      * @return array|WP_Error
      */
@@ -129,7 +140,8 @@ class XML_Cleaner_Import_Service
     }
 
     /**
-     * Process one async import batch.
+     * Process one asynchronous import batch.
+     * This is called repeatedly by the admin frontend until completion.
      *
      * @param string $job_id Import job ID.
      * @param int    $batch_size Number of records in this batch.
@@ -141,7 +153,8 @@ class XML_Cleaner_Import_Service
     }
 
     /**
-     * Return configured target post type.
+     * Return the resolved target post type for imports.
+     * The value comes from config defaults plus any active filter override.
      *
      * @return string
      */
@@ -151,7 +164,8 @@ class XML_Cleaner_Import_Service
     }
 
     /**
-     * Build success redirect URL.
+     * Build the admin redirect URL used after synchronous imports.
+     * Counters are encoded as query parameters to display completion feedback.
      *
      * @param array $result Final counters.
      * @return string
@@ -162,7 +176,8 @@ class XML_Cleaner_Import_Service
     }
 
     /**
-     * Parse uploaded file and return DOM document.
+     * Read the uploaded file and parse it into a DOMDocument.
+     * Upload, I/O, and XML validation errors are converted to WP_Error objects.
      *
      * @return DOMDocument|WP_Error
      */

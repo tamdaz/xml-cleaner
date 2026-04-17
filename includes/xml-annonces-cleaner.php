@@ -5,7 +5,9 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Plugin controller: wires WordPress hooks, admin UI and AJAX endpoints.
+ * Main plugin controller for the WordPress integration layer.
+ * It wires hooks, renders the admin page, and exposes AJAX entry points.
+ * Business logic stays delegated to dedicated service classes.
  */
 class XML_Annonces_Cleaner
 {
@@ -38,7 +40,9 @@ class XML_Annonces_Cleaner
     public function __construct($config = null, $import_service = null, $log_store = null)
     {
         $this->config = $config instanceof XML_Cleaner_Config ? $config : new XML_Cleaner_Config();
+        
         $this->log_store = $log_store instanceof XML_Cleaner_Log_Store ? $log_store : new XML_Cleaner_Log_Store();
+        
         $this->import_service = $import_service instanceof XML_Cleaner_Import_Service
             ? $import_service
             : new XML_Cleaner_Import_Service($this->config, null, null, null, $this->log_store);
@@ -52,7 +56,8 @@ class XML_Annonces_Cleaner
     }
 
     /**
-     * Register plugin admin page.
+     * Register the plugin admin menu entry.
+     * This creates a single top-level page where users upload XML and follow logs.
      */
     public function menu_page(): void
     {
@@ -66,7 +71,8 @@ class XML_Annonces_Cleaner
     }
 
     /**
-     * Enqueue CSS/JS assets only on plugin admin screen.
+     * Load CSS/JS assets only on the plugin page.
+     * Restricting enqueue scope avoids leaking scripts into unrelated admin screens.
      *
      * @param string $hook_suffix Current admin page hook.
      */
@@ -100,7 +106,8 @@ class XML_Annonces_Cleaner
     }
 
     /**
-     * Render plugin admin page using external view file.
+     * Render the admin interface and provide view data.
+     * The controller gathers request state and recent logs, then delegates HTML to the view.
      */
     public function admin_page(): void
     {
@@ -115,7 +122,9 @@ class XML_Annonces_Cleaner
         $view_file = XML_CLEANER_PLUGIN_DIR . 'views/admin-page.php';
         if (!file_exists($view_file)) {
             echo <<<HTML
-<div class="notice notice-error"><p>Vue admin introuvable.</p></div>
+<div class="notice notice-error">
+    <p>Vue admin introuvable.</p>
+</div>
 HTML;
             return;
         }
@@ -124,11 +133,13 @@ HTML;
     }
 
     /**
-     * Handle legacy non-AJAX form submissions.
+     * Handle the legacy synchronous upload endpoint.
+     * This path processes the whole file in one request and redirects with counters.
      */
     public function handle_upload(): void
     {
         $result = $this->import_service->process_upload();
+
         if (is_wp_error($result)) {
             wp_die($result->get_error_message());
         }
@@ -138,7 +149,8 @@ HTML;
     }
 
     /**
-     * AJAX endpoint: initialize async import job.
+     * Start an asynchronous import job via AJAX.
+     * It validates security first, then returns the job identifier and initial stats.
      */
     public function handle_ajax_upload(): void
     {
@@ -147,6 +159,7 @@ HTML;
         }
 
         $result = $this->import_service->start_import_job();
+
         if (is_wp_error($result)) {
             wp_send_json_error(['message' => $result->get_error_message()], 400);
         }
@@ -155,7 +168,8 @@ HTML;
     }
 
     /**
-     * AJAX endpoint: process one batch of an existing import job.
+     * Process one asynchronous batch for an existing job.
+     * The frontend calls this repeatedly until all records are consumed.
      */
     public function handle_ajax_process_import(): void
     {
@@ -164,6 +178,7 @@ HTML;
         }
 
         $job_id = isset($_POST['job_id']) ? sanitize_text_field(wp_unslash($_POST['job_id'])) : '';
+
         if ($job_id === '') {
             wp_send_json_error(['message' => 'Missing import job id'], 400);
         }
@@ -172,6 +187,7 @@ HTML;
         $batch_size = max(1, min(50, $batch_size));
 
         $result = $this->import_service->process_import_job($job_id, $batch_size);
+        
         if (is_wp_error($result)) {
             wp_send_json_error(['message' => $result->get_error_message()], 400);
         }
@@ -180,7 +196,8 @@ HTML;
     }
 
     /**
-     * Append official site CTA button on imported single posts.
+     * Append a CTA button to the imported single post content.
+     * The button is rendered only when the `_xml_url` metadata is available.
      *
      * @param string $content Original post content.
      * @return string
@@ -197,7 +214,11 @@ HTML;
         }
 
         $button_template = <<<HTML
-<p><a class="button xml-official-site-button" href="%s" target="_blank" rel="noopener noreferrer">Voir le site officiel</a></p>
+<p>
+    <a class="button xml-official-site-button" href="%s" target="_blank" rel="noopener noreferrer">
+        Voir le site officiel
+    </a>
+</p>
 HTML;
         $button = sprintf($button_template, esc_url($url));
 
@@ -205,7 +226,8 @@ HTML;
     }
 
     /**
-     * Validate that the current AJAX request is allowed and nonce-protected.
+     * Validate AJAX permissions and nonce integrity.
+     * On failure, the method returns a JSON error response and stops the flow.
      *
      * @return bool
      */
@@ -229,7 +251,8 @@ HTML;
     }
 
     /**
-     * Read one integer from request query parameters.
+     * Read and sanitize one integer from query parameters.
+     * Missing keys are normalized to zero for predictable rendering logic.
      *
      * @param string $key Query parameter key.
      * @return int
@@ -244,7 +267,8 @@ HTML;
     }
 
     /**
-     * Read one sanitized string from request query parameters.
+     * Read and sanitize one string from query parameters.
+     * Missing keys are normalized to an empty string for simpler condition checks.
      *
      * @param string $key Query parameter key.
      * @return string

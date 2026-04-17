@@ -5,7 +5,9 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Maps XML payloads into normalized record arrays.
+ * Converts raw XML structures into normalized import records.
+ * This class isolates XML parsing concerns from post creation logic.
+ * It provides both batch extraction and per-record parsing.
  */
 class XML_Cleaner_XML_Record_Mapper
 {
@@ -27,7 +29,8 @@ class XML_Cleaner_XML_Record_Mapper
     }
 
     /**
-     * Convert a DOM document into serializable records.
+     * Extract candidate listing nodes and serialize them for async-safe storage.
+     * Each record is kept as XML so jobs can resume without keeping DOM objects in memory.
      *
      * @param DOMDocument $dom Parsed XML document.
      * @return array
@@ -35,16 +38,20 @@ class XML_Cleaner_XML_Record_Mapper
     public function prepare_import_records(DOMDocument $dom): array
     {
         $annonces = $this->extract_annonces($dom);
+        
         if (!$annonces) {
             return [];
         }
 
         $records = [];
+
         foreach ($annonces as $annonce) {
             $xml = $dom->saveXML($annonce);
+
             if ($xml === false || trim($xml) === '') {
                 continue;
             }
+            
             $records[] = ['xml' => $xml];
         }
 
@@ -52,7 +59,8 @@ class XML_Cleaner_XML_Record_Mapper
     }
 
     /**
-     * Parse one serialized XML record into post-ready data.
+     * Parse one serialized XML fragment into post-ready fields.
+     * Required identifiers are validated and all meta/date information is normalized.
      *
      * @param array $record Serialized record payload.
      * @return array|WP_Error
@@ -68,17 +76,20 @@ class XML_Cleaner_XML_Record_Mapper
         $loaded = $dom->loadXML('<root>' . $record['xml'] . '</root>', LIBXML_NOCDATA | LIBXML_NONET);
         libxml_clear_errors();
         libxml_use_internal_errors(false);
+
         if (!$loaded || !$dom->documentElement) {
             return new WP_Error('xml_record_read_failed', 'Lecture XML impossible pour une annonce, entrée ignorée.');
         }
 
         $annonce = null;
+        
         foreach ($dom->documentElement->childNodes as $child) {
             if ($child instanceof DOMElement) {
                 $annonce = $child;
                 break;
             }
         }
+
         if (!$annonce instanceof DOMElement) {
             return new WP_Error('xml_record_empty', 'Aucune donnée annonce exploitable dans un enregistrement.');
         }
@@ -107,7 +118,8 @@ class XML_Cleaner_XML_Record_Mapper
     }
 
     /**
-     * Extract candidate listing nodes from XML.
+     * Locate listing nodes in heterogeneous XML feeds.
+     * It first searches known node names, then falls back to heuristic title/body detection.
      *
      * @param DOMDocument $dom Parsed XML document.
      * @return DOMElement[]
@@ -125,6 +137,7 @@ class XML_Cleaner_XML_Record_Mapper
                 }
             }
         }
+
         if ($nodes) {
             return array_values($nodes);
         }

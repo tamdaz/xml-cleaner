@@ -5,7 +5,9 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Handles asynchronous import jobs (transient-backed).
+ * Service dedicated to asynchronous import jobs.
+ * It creates job state, processes records in batches, and persists progress.
+ * Transients are used for temporary job storage between AJAX requests.
  */
 class XML_Cleaner_Import_Job_Service
 {
@@ -38,19 +40,23 @@ class XML_Cleaner_Import_Job_Service
     public function __construct($config = null, $post_processor = null, $job_repository = null, $log_store = null)
     {
         $this->config = $config instanceof XML_Cleaner_Config ? $config : new XML_Cleaner_Config();
+
         $this->post_processor = $post_processor instanceof XML_Cleaner_Post_Processor
             ? $post_processor
             : new XML_Cleaner_Post_Processor();
+
         $this->job_repository = $job_repository instanceof XML_Cleaner_Import_Job_Repository
             ? $job_repository
             : new XML_Cleaner_Import_Job_Repository();
+
         $this->log_store = $log_store instanceof XML_Cleaner_Log_Store
             ? $log_store
             : new XML_Cleaner_Log_Store();
     }
 
     /**
-     * Create and persist a new async import job from parsed records.
+     * Create and persist a new asynchronous import job.
+     * The initial job payload stores records, counters, and target post type context.
      *
      * @param array $records Parsed XML records.
      * @return array
@@ -91,7 +97,8 @@ class XML_Cleaner_Import_Job_Service
     }
 
     /**
-     * Process one asynchronous import batch.
+     * Process one batch for a running asynchronous job.
+     * Progress and logs are persisted after each batch until all records are consumed.
      *
      * @param string $job_id Import job ID.
      * @param int    $batch_size Number of records in this batch.
@@ -170,7 +177,8 @@ class XML_Cleaner_Import_Job_Service
     }
 
     /**
-     * Build success redirect URL.
+     * Build the admin redirect URL used when a job completes.
+     * This carries final counters so the admin page can display a summary notice.
      *
      * @param array $result Final counters.
      * @return string
@@ -187,7 +195,8 @@ class XML_Cleaner_Import_Job_Service
     }
 
     /**
-     * Build standardized import summary log.
+     * Build a normalized summary log entry for the end of an import.
+     * The final line gives imported, skipped, and failed totals in one message.
      *
      * @param int $imported Inserted count.
      * @param int $skipped Skipped count.
@@ -200,9 +209,7 @@ class XML_Cleaner_Import_Job_Service
             'type' => 'success',
             'message' => sprintf(
                 'Import terminé : %d insérée(s), %d ignorée(s), %d erreur(s).',
-                $imported,
-                $skipped,
-                $failed
+                $imported, $skipped, $failed
             ),
         ];
     }
